@@ -363,14 +363,11 @@ def getDrugCount(disease_id):
           disease(efoId: $my_efo_id){
             id
             name
-            knownDrugs{
-                uniqueTargets
-                uniqueDrugs
+            drugAndClinicalCandidates{
                 count
             }
           }
         }
-
     """
 
     # Set variables object of arguments to be passed to endpoint
@@ -386,7 +383,7 @@ def getDrugCount(disease_id):
     api_response = json.loads(r.text)
     
     #get the count value from api_repsonse dict 
-    api_response = api_response['data']['disease']['knownDrugs']['count']
+    api_response = api_response['data']['disease']['drugAndClinicalCandidates']['count']
     return(api_response)
 
 #key_gen_3 version    
@@ -455,65 +452,78 @@ def getDrugCount(disease_id):
    
 wheel = ('-', '/', '|', '\\')
 @animation.wait(wheel,text = '    Fetching Disease-specific Drugs ')
-def GetDiseaseAssociatedDrugs(disease_id,CT_phase):
+def GetDiseaseAssociatedDrugs(disease_id, CT_phase):
 
     efo_id = disease_id
     size = getDrugCount(efo_id)
 
     query_string = """
-        query associatedTargets($my_efo_id: String!, $my_size: Int){
+        query associatedTargets($my_efo_id: String!){
           disease(efoId: $my_efo_id){
             id
             name
-            knownDrugs(size:$my_size){
-                uniqueTargets
-                uniqueDrugs
+            drugAndClinicalCandidates{
                 count
-                rows{
-                    approvedSymbol
-                    approvedName
-                    prefName
-                    drugType
-                    drugId
-                    phase
-                    ctIds
+                rows {
+                    id
+                    maxClinicalStage
+                    drug {
+                        id
+                        name
+                        drugType
+                        maximumClinicalStage
+                    }
+                    clinicalReports {
+                        clinicalStage
+                        url
+                    }
                 }
-
             }
           }
         }
-
     """
 
-    #replace $efo_id with value from efo_id
-    #query_string = query_string.replace("$efo_id",f'"{efo_id}"')
-    #query_string = query_string.replace("$efo_id",f'"{efo_id}"')
+    variables = {"my_efo_id": efo_id}
 
-    # Set variables object of arguments to be passed to endpoint
-    variables = {"my_efo_id": efo_id, "my_size": size}
-
-    # Set base URL of GraphQL API endpoint
     base_url = "https://api.platform.opentargets.org/api/v4/graphql"
-
-    # Perform POST request and check status code of response
     r = requests.post(base_url, json={"query": query_string, "variables": variables})
-    #r = requests.post(base_url, json={"query": query_string})
-    #print(r.status_code)
-
-    # Transform API response from JSON into Python dictionary and print in console
     api_response = json.loads(r.text)
 
-    df = pd.DataFrame(api_response['data']['disease']['knownDrugs']['rows'])
-    
-    #df = df.loc[df['phase'] >= int(CT_phase),:]
-    
+    rows = api_response['data']['disease']['drugAndClinicalCandidates']['rows']
+
+    # Flatten nested drug dict into top-level columns
+    flat_rows = []
+    for row in rows:
+        drug = row.get('drug') or {}
+        flat_rows.append({
+            'drugId': drug.get('id'),
+            'drugName': drug.get('name'),
+            'drugType': drug.get('drugType'),
+            'maxClinicalStage': row['maxClinicalStage'],
+            'clinicalReports': row.get('clinicalReports', []),
+        })
+
+    df = pd.DataFrame(flat_rows)
+
+    # Map clinical stage strings to numeric phase
+    phase_map = {
+        'Phase I': 1,
+        'Phase I/II': 1,
+        'Phase II': 2,
+        'Phase II/III': 2,
+        'Phase III': 3,
+        'Phase III/IV': 3,
+        'Phase IV': 4,
+        'Approved': 4,
+    }
+    df['phase'] = df['maxClinicalStage'].map(phase_map).fillna(0).astype(int)
+
     if not df.empty:
-        df = df.loc[df['phase'] >= int(CT_phase),:]
+        df = df.loc[df['phase'] >= int(CT_phase), :]
         df['id'] = efo_id
         df['disease'] = api_response['data']['disease']['name']
-        #print('Your dataframe is ready')
-        return(df)
-    
+        return df
+
     else:
         print('No drugs found in clinical trials')
         
