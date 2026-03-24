@@ -455,7 +455,6 @@ wheel = ('-', '/', '|', '\\')
 def GetDiseaseAssociatedDrugs(disease_id, CT_phase):
 
     efo_id = disease_id
-    size = getDrugCount(efo_id)
 
     query_string = """
         query associatedTargets($my_efo_id: String!){
@@ -516,6 +515,7 @@ def GetDiseaseAssociatedDrugs(disease_id, CT_phase):
         'Phase IV': 4,
         'Approved': 4,
     }
+
     df['phase'] = df['maxClinicalStage'].map(phase_map).fillna(0).astype(int)
 
     if not df.empty:

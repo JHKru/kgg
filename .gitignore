@@ -166,7 +166,7 @@ fabric.properties
 # website: http://jupyter.org/
 
 .ipynb_checkpoints
-*/.ipynb_checkpoints/*
+src/.ipynb_checkpoints
 
 # IPython
 profile_default/
